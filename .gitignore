@@ -1,0 +1,8 @@
+# Dependencies
+node_modules/
+
+# Build output (produced by `pnpm build`)
+lib/
+
+# Stale local backups
+*.bak-*
