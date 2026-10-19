@@ -60,10 +60,24 @@ export function createModelFilter(
     }
     const scoped = withEntryNames(entries, nameById);
 
+    /** Read an attribute from the element itself or from a descendant span. */
+    const attributeOf = (el: Element, name: string): string | undefined => {
+      const own = el.getAttribute(name);
+      if (own) return own;
+      const nested = el.querySelector(`[${name}]`);
+      const value = nested?.getAttribute(name);
+      return value ?? undefined;
+    };
+
     /** Resolve the provider group a DOM section belongs to (exact or prefix). */
     const groupTitleOf = (el: Element): string | undefined => {
       const section = el.closest("section, [role='group']");
-      const first = section?.firstElementChild;
+      // The picker renders a decorative empty start span before the heading,
+      // so the first element child carries no text; prefer the heading slot.
+      const heading = section?.querySelector(
+        "[data-menu-group-heading], [role='heading']",
+      );
+      const first = heading ?? section?.firstElementChild;
       const t = first ? (first.textContent ?? "").trim() : undefined;
       return t && t.length < 40 ? t : undefined;
     };
@@ -103,11 +117,22 @@ export function createModelFilter(
       rowMatches(e, raw);
 
     const shouldHide = (el: Element): boolean => {
-      const groupTitle = groupTitleOf(el);
-      const list = scopedEntries(groupTitle);
+      // The picker stamps the row's own provider and model id on a span inside
+      // the button. Prefer them: the id scopes the entries to the owning group
+      // and the raw text becomes the canonical id, so a display-name collision
+      // with another provider can no longer hide this row.
+      const provider = attributeOf(el, "data-provider-id");
+      const group =
+        provider === undefined
+          ? undefined
+          : models.find((g) => g.provider === provider);
+      const list =
+        group !== undefined
+          ? entriesForGroup(scoped, group)
+          : scopedEntries(groupTitleOf(el));
       if (list.length === 0) return false;
       const raw =
-        el.getAttribute("data-model-id") ??
+        attributeOf(el, "data-model-id") ??
         el.getAttribute("data-value") ??
         el.getAttribute("aria-label") ??
         el.getAttribute("title") ??
